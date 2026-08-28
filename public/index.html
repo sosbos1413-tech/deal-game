@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no" />
+<meta name="theme-color" content="#12100e" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<title>صفقة</title>
+<link rel="manifest" href="/manifest.webmanifest" />
+<link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+
+<!-- ————— الرئيسية ————— -->
+<section id="screen-home" class="screen active">
+  <div class="home-wrap">
+    <div class="brand">
+      <div class="brand-mark">صفقة</div>
+      <div class="brand-sub">الاقتصاد هو المسرح، لكن اللاعبين هم اللعبة</div>
+    </div>
+
+    <label class="field">
+      <span>اسمك</span>
+      <input id="input-name" type="text" maxlength="14" placeholder="اكتب اسمك" autocomplete="off" />
+    </label>
+
+    <button id="btn-create" class="btn primary big">إنشاء غرفة</button>
+
+    <div class="divider"><span>أو</span></div>
+
+    <label class="field">
+      <span>كود الغرفة</span>
+      <input id="input-code" type="text" maxlength="4" placeholder="ABCD" autocomplete="off" spellcheck="false" />
+    </label>
+    <button id="btn-join" class="btn big">دخول الغرفة</button>
+
+    <p id="home-error" class="error"></p>
+    <p class="hint">3–16 لاعبًا · كل واحد على جواله · اللعب وجهًا لوجه</p>
+  </div>
+</section>
+
+<!-- ————— غرفة الانتظار ————— -->
+<section id="screen-lobby" class="screen">
+  <div class="lobby-wrap">
+    <div class="code-box">
+      <div class="code-label">كود الغرفة</div>
+      <div id="lobby-code" class="code-value">----</div>
+      <button id="btn-share" class="btn ghost small">نسخ رابط الدخول</button>
+    </div>
+
+    <div class="lobby-players">
+      <div class="section-title"><span>اللاعبون</span><span id="lobby-count">0/16</span></div>
+      <div id="lobby-list" class="player-grid"></div>
+    </div>
+
+    <div id="host-controls" class="host-controls hidden">
+      <div class="section-title">إعدادات المضيف</div>
+      <div class="rounds-picker">
+        <span>عدد الجولات</span>
+        <div class="seg">
+          <button class="seg-btn" data-rounds="4">4</button>
+          <button class="seg-btn" data-rounds="6">6</button>
+          <button class="seg-btn active" data-rounds="8">8</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="lobby-actions">
+      <button id="btn-ready" class="btn big">أنا جاهز</button>
+      <button id="btn-start" class="btn primary big hidden">ابدأ المباراة</button>
+    </div>
+    <p id="lobby-error" class="error"></p>
+  </div>
+</section>
+
+<!-- ————— اللعب ————— -->
+<section id="screen-game" class="screen">
+  <header class="topbar">
+    <div class="tb-left">
+      <div class="tb-round">الجولة <b id="hud-round">1</b><span id="hud-total">/8</span></div>
+      <div id="hud-phase" class="tb-phase">نبض السوق</div>
+    </div>
+    <div id="hud-timer" class="tb-timer">--</div>
+    <div class="tb-right">
+      <div class="tb-money"><span>سيولة</span><b id="hud-cash">0</b></div>
+      <div class="tb-money muted"><span>ثروة</span><b id="hud-networth">0</b></div>
+    </div>
+  </header>
+
+  <div class="strip">
+    <div class="heat">
+      <div class="heat-track"><div id="heat-fill" class="heat-fill"></div></div>
+      <div class="heat-text">حرارة السوق <b id="heat-label">هادئ</b></div>
+    </div>
+    <div id="sector-strip" class="sector-strip"></div>
+  </div>
+
+  <div id="event-banner" class="event-banner hidden"></div>
+
+  <main id="tab-content" class="content"></main>
+
+  <nav class="bottom-nav">
+    <button class="nav-btn active" data-tab="market"><span>السوق</span></button>
+    <button class="nav-btn" data-tab="deal"><span>صفقة</span><i id="badge-deal" class="badge hidden">0</i></button>
+    <button class="nav-btn" data-tab="assets"><span>أصولي</span></button>
+    <button class="nav-btn" data-tab="intel"><span>أسراري</span><i id="badge-intel" class="badge hidden">0</i></button>
+    <button class="nav-btn" data-tab="me"><span>أنا</span></button>
+  </nav>
+</section>
+
+<!-- ————— النتائج ————— -->
+<section id="screen-results" class="screen">
+  <div id="results-wrap" class="results-wrap"></div>
+</section>
+
+<div id="toasts" class="toasts"></div>
+<div id="modal" class="modal hidden"><div class="modal-card" id="modal-card"></div></div>
+
+<script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+{
+  "name": "safqa",
+  "version": "0.1.0",
+  "private": true,
+  "description": "صفقة (Deal) — Party Game اجتماعية للتفاوض والخداع",
+  "type": "module",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "start": "node server/index.mjs",
+    "dev": "node --watch server/index.mjs",
+    "test": "node --test test/*.test.mjs"
+  }
+}

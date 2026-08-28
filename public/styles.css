@@ -188,13 +188,52 @@ input { font-family: inherit; font-size: inherit; }
 
 /* ————— صفقات ————— */
 .deal-card { border-color: var(--gold-dark); }
-.deal-side { background: var(--bg-2); border-radius: 10px; padding: 9px 11px; font-size: 13px; margin-top: 7px; }
-.deal-side .lbl { font-size: 11px; color: var(--muted); display: block; }
-.deal-actions { display: flex; gap: 7px; margin-top: 10px; }
-.deal-actions .btn { flex: 1; padding: 12px 8px; font-size: 14px; }
+.deal-card.cant { border-color: var(--red); }
+.out-card { border-inline-start: 3px solid var(--gold-dark); }
+.deal-side { background: var(--bg-2); border-radius: 11px; padding: 9px 11px; margin-top: 7px; }
+.deal-side.take { border-inline-start: 3px solid var(--green); }
+.deal-side.give { border-inline-start: 3px solid var(--red); }
+.ds-head { display: flex; justify-content: space-between; align-items: baseline; }
+.deal-side .lbl { font-size: 11px; color: var(--muted); font-weight: 700; }
+.ds-hint { font-size: 10px; color: var(--gold); }
+.ds-body { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; align-items: center; }
+.ds-est { font-size: 10px; color: var(--muted); margin-top: 5px; }
+.nothing { font-size: 13px; color: var(--muted); }
+.money-chip { background: rgba(232,180,90,.16); border: 1px solid var(--gold-dark); color: var(--gold);
+  border-radius: 8px; padding: 3px 9px; font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.asset-chip { background: var(--card-2); border: 1px solid var(--line); border-radius: 8px;
+  padding: 3px 8px; font-size: 12px; font-weight: 600; }
+.asset-chip.tiny { font-size: 10px; padding: 2px 6px; color: var(--muted); }
+.mini-assets { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.swap-mark { text-align: center; color: var(--muted); font-size: 13px; margin: 2px 0 -2px; }
+.warn-line { background: rgba(224,100,94,.12); border: 1px solid var(--red); color: var(--red);
+  border-radius: 9px; padding: 8px 10px; font-size: 12px; margin-top: 9px; text-align: center; }
+.notice { background: var(--card); border: 1px dashed var(--line); border-radius: 12px;
+  padding: 12px; font-size: 13px; color: var(--muted); text-align: center; margin-bottom: 4px; }
+.notice.soft { border-style: solid; }
+.deal-actions { display: flex; gap: 7px; margin-top: 11px; }
+.deal-actions .btn { flex: 1; padding: 12px 6px; font-size: 14px; }
 .btn.accept { background: var(--green); color: #06301b; border-color: transparent; }
 .btn.reject { background: transparent; color: var(--red); border-color: var(--red); }
 .deal-expiry { font-size: 11px; color: var(--muted); text-align: center; margin-top: 6px; }
+.deal-clock { font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--muted); }
+.deal-clock.urgent { color: var(--red); }
+.pick-actions { display: flex; gap: 6px; flex: none; }
+
+/* ————— بانِي الصفقة ————— */
+.builder-bar { display: flex; align-items: stretch; gap: 8px; background: var(--card);
+  border: 1px solid var(--line); border-radius: 13px; padding: 11px; margin-bottom: 10px; }
+.bb-col { flex: 1; min-width: 0; }
+.bb-col.give { border-inline-start: 3px solid var(--red); padding-inline-start: 9px; }
+.bb-col.take { border-inline-start: 3px solid var(--green); padding-inline-start: 9px; }
+.bb-k { font-size: 11px; color: var(--muted); }
+.bb-v { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.bb-v span { font-size: 11px; font-weight: 600; color: var(--muted); }
+.bb-est { font-size: 10px; color: var(--muted); min-height: 13px; }
+.bb-swap { align-self: center; color: var(--muted); font-size: 17px; }
+.builder-hint { font-size: 11px; color: var(--muted); margin-top: 7px; }
+.pick-mark { font-size: 17px; color: var(--muted); flex: none; }
+.pick-row.sel .pick-mark { color: var(--gold); }
 
 .pick-list { display: flex; flex-direction: column; gap: 7px; }
 .pick-row {
@@ -202,7 +241,9 @@ input { font-family: inherit; font-size: inherit; }
   background: var(--bg-2); border: 1px solid var(--line); border-radius: 11px; padding: 11px 12px;
 }
 .pick-row.sel { border-color: var(--gold); background: rgba(232,180,90,.09); }
+.pick-row .grow { flex: 1; min-width: 0; }
 .pick-row .sub { font-size: 11px; color: var(--muted); }
+.ok-chip { font-size: 10px; color: var(--green); border: 1px solid var(--green); border-radius: 6px; padding: 1px 5px; }
 .amount-input {
   width: 100%; padding: 13px; background: var(--bg-2); border: 1px solid var(--line);
   border-radius: 11px; color: var(--text); text-align: center; font-size: 19px; font-weight: 700;
@@ -210,6 +251,14 @@ input { font-family: inherit; font-size: inherit; }
 }
 .quick-amounts { display: flex; gap: 6px; margin-top: 7px; }
 .quick-amounts button { flex: 1; padding: 8px 4px; font-size: 12px; background: var(--bg-2); border: 1px solid var(--line); border-radius: 9px; }
+
+/* ————— جلسة التفاوض ————— */
+.talk-card { border-color: var(--gold-dark); background: linear-gradient(180deg, rgba(232,180,90,.09), var(--card)); }
+.talk-copy { font-size: 13.5px; color: var(--muted); line-height: 1.6; margin: 8px 0 12px; }
+.talk-ready { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline;
+  gap: 2px 10px; background: var(--bg-2); border-radius: 10px; padding: 9px 11px; font-size: 13px; margin-bottom: 11px; }
+.talk-ready b { color: var(--gold); font-variant-numeric: tabular-nums; }
+.talk-ready .sub { font-size: 10.5px; color: var(--muted); flex: 1 0 100%; }
 
 /* ————— أسرار ————— */
 .intel-card { border-inline-start: 3px solid var(--blue); }
@@ -297,10 +346,17 @@ input { font-family: inherit; font-size: inherit; }
 
 /* ————— النتائج ————— */
 .results-wrap { flex: 1; overflow-y: auto; padding: 26px 18px calc(26px + var(--safe-bottom)); }
-.award { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 9px; animation: drop .3s ease; }
+.award { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 13px;
+  margin-bottom: 9px; display: flex; align-items: center; gap: 12px; animation: award-in .38s cubic-bezier(.22,1.2,.36,1); }
+.award .a-icon { font-size: 27px; flex: none; width: 42px; height: 42px; display: grid; place-items: center;
+  background: var(--bg-2); border-radius: 12px; }
+.award .a-body { min-width: 0; }
 .award .at { font-size: 12px; color: var(--gold); font-weight: 700; }
 .award .an { font-size: 19px; font-weight: 800; }
 .award .ad { font-size: 12px; color: var(--muted); }
+@keyframes award-in { from { transform: translateY(12px) scale(.96); opacity: 0; } }
+.rank-row.podium .rank-num { background: transparent; font-size: 19px; }
+.rank-row.podium { border-color: var(--gold-dark); }
 .king { text-align: center; padding: 26px 16px; background: linear-gradient(180deg, rgba(232,180,90,.2), transparent);
   border: 1px solid var(--gold-dark); border-radius: 18px; margin: 18px 0; }
 .king .crown { font-size: 42px; }
@@ -309,5 +365,56 @@ input { font-family: inherit; font-size: inherit; }
 .secret { background: var(--card); border-inline-start: 3px solid var(--blue); border-radius: 10px; padding: 11px; margin-bottom: 8px; font-size: 13px; }
 .secret .sn { color: var(--gold); font-weight: 700; }
 .verdict { font-size: 11px; font-weight: 700; }
+
+/* ————— زر الصوت ————— */
+.sound-btn { flex: none; background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+  width: 34px; height: 34px; font-size: 15px; display: grid; place-items: center; padding: 0; }
+.sound-btn.off { opacity: .5; }
+
+/* ————— تنبيه بداية الجولة ————— */
+.round-call {
+  position: fixed; inset: 0; z-index: 80; display: grid; place-items: center;
+  background: radial-gradient(circle at 50% 45%, rgba(232,180,90,.16), rgba(18,16,14,.94) 62%);
+  backdrop-filter: blur(3px); animation: rc-in .26s ease;
+  pointer-events: none;
+}
+.round-call.out { animation: rc-out .32s ease forwards; }
+.rc-inner { text-align: center; animation: rc-pop .5s cubic-bezier(.22,1.3,.36,1); }
+.rc-kicker { font-size: 15px; color: var(--gold); font-weight: 700; letter-spacing: 1px; }
+.rc-num {
+  font-size: 96px; font-weight: 800; line-height: 1.05; margin: 2px 0 4px;
+  background: linear-gradient(180deg, #fff0d2, var(--gold-dark));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.rc-sub { font-size: 14px; color: var(--muted); }
+@keyframes rc-in { from { opacity: 0; } }
+@keyframes rc-out { to { opacity: 0; } }
+@keyframes rc-pop { from { transform: scale(.82); opacity: 0; } }
+
+/* ————— مؤثرات خفيفة ————— */
+@keyframes flash-up { 0% { color: var(--green); transform: translateY(-2px); } 100% { color: inherit; transform: none; } }
+@keyframes flash-down { 0% { color: var(--red); transform: translateY(2px); } 100% { color: inherit; transform: none; } }
+.flash-up { animation: flash-up .7s ease; }
+.flash-down { animation: flash-down .7s ease; }
+
+.heat.hot .heat-fill { animation: heat-glow 1.6s ease-in-out infinite; }
+@keyframes heat-glow { 50% { filter: brightness(1.45); } }
+
+/* دخول متدرّج لبطاقات المحتوى — يوحي بأن السوق يتنفّس */
+.content .card { animation: card-in .3s ease both; }
+.content .card:nth-child(2) { animation-delay: .04s; }
+.content .card:nth-child(3) { animation-delay: .08s; }
+.content .card:nth-child(4) { animation-delay: .12s; }
+.content .card:nth-child(n+5) { animation-delay: .16s; }
+@keyframes card-in { from { transform: translateY(9px); opacity: 0; } }
+
+.card.highlight { border-color: var(--gold-dark); box-shadow: 0 0 0 1px rgba(232,180,90,.16); }
+.leading { animation: lead-in .35s ease; }
+@keyframes lead-in { from { transform: scale(.96); opacity: .4; } }
+
+/* من يطلب صمتًا بصريًا يحصل عليه */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
 
 .hidden { display: none !important; }

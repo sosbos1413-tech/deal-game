@@ -56,16 +56,10 @@ export function planRound(room) {
   );
   room.eventFired = false;
 
-  // 2–3 بطاقات معلومات موزعة على فترات مختلفة
-  const intelCount = room.round === 1 ? 2 : 3;
-  room.scheduledIntel = [];
-  for (let i = 0; i < intelCount; i++) {
-    room.scheduledIntel.push({
-      at: Math.round(room.openStartedAt + window * rand(0.08, 0.62)),
-      done: false,
-    });
-  }
-  room.scheduledIntel.sort((a, b) => a.at - b.at);
+  // سر واحد فقط في الجولة — الندرة هي التي تجعل المعلومة ورقة تفاوض
+  room.scheduledIntel = [
+    { at: Math.round(room.openStartedAt + window * rand(0.15, 0.45)), done: false },
+  ];
 }
 
 /** Heat 0–100 (القسم 27) — اللاعبون أنفسهم يصنعونه */
@@ -271,21 +265,22 @@ export function distributeIntel(room) {
   const card = makeIntelCard(room);
   if (!card) return null;
 
-  const players = room.playerList().filter((p) => p.intelThisRound < 2);
+  const players = room.playerList().filter((p) => p.intelThisRound < 1);
   if (!players.length) return null;
 
   const ranked = players
     .map((p) => ({ p, weight: 1 / (1 + p.intelValue * 0.6) + Math.random() * 0.4 }))
     .sort((a, b) => b.weight - a.weight);
 
-  const targetCount = Math.max(1, Math.min(ranked.length, room.heat > 60 ? 3 : 2));
+  // سر واحد لا يُوزّع على الجميع: واحد يعرفه، واثنان حين يسخن السوق
+  const targetCount = Math.max(1, Math.min(ranked.length, room.heat > 60 ? 2 : 1));
   const targets = ranked.slice(0, targetCount).map((r) => r.p);
 
   for (const player of targets) {
     player.intel.push({ ...card, id: uid('intel'), ownerId: player.id });
     player.intelValue += card.strength;
     player.intelThisRound += 1;
-    room.notify(player.id, { kind: 'intel', text: 'وصلتك معلومة جديدة' });
+    room.notify(player.id, { kind: 'intel', text: 'وصلك سر هذه الجولة' });
   }
 
   return { card, targets: targets.map((p) => p.id) };

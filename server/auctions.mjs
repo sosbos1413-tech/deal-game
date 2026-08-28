@@ -106,10 +106,15 @@ export function placeBid(room, player, auctionId, amount) {
   const available = player.cash - player.reserved;
   if (value > available) return { error: 'سيولتك المتاحة لا تكفي' };
 
-  // تحرير حجز المزايد السابق
+  const asset = room.assetById[auction.assetId];
+
+  // تحرير حجز المزايد السابق وإشعاره — أن تُتجاوز دون أن تدري يقتل التوتر
   if (auction.highestBidderId) {
     const previous = room.players.get(auction.highestBidderId);
-    if (previous) previous.reserved = Math.max(0, previous.reserved - auction.reservedAmount);
+    if (previous) {
+      previous.reserved = Math.max(0, previous.reserved - auction.reservedAmount);
+      room.notify(previous.id, { kind: 'outbid', text: `تجاوزك ${player.name} على ${asset.name}` });
+    }
   }
 
   auction.currentBid = value;
@@ -132,7 +137,6 @@ export function placeBid(room, player, auctionId, amount) {
   }
 
   // الطلب يتحرك بقرارات اللاعبين (القسم 15)
-  const asset = room.assetById[auction.assetId];
   room.sectors[asset.sector].demand += 1;
   room.roundStats.bids += 1;
 
@@ -175,6 +179,13 @@ export function resolveAuction(room, auction) {
   // فقاعة: الدفع فوق القيمة يرفع الطلب أكثر (الأقسام 15، 33)
   const overpay = (price - asset.currentValue) / Math.max(1, asset.currentValue);
   room.sectors[asset.sector].demand += clamp(overpay * 12, -2, 4) + 1;
+
+  room.notify(winner.id, { kind: 'won', text: `ربحت ${asset.name} بـ ${price.toLocaleString('en-US')}` });
+  for (const bidderId of auction.bidders) {
+    if (bidderId !== winner.id) {
+      room.notify(bidderId, { kind: 'lost', text: `${winner.name} أخذ ${asset.name}` });
+    }
+  }
 
   room.pushFeed(`${winner.name} فاز بـ ${asset.name} مقابل ${price.toLocaleString('en-US')}`);
   return { auction, asset, winner, price };

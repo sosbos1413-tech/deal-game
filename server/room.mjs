@@ -11,6 +11,7 @@ import {
   cancelAllPending,
   counterDeal,
   createDeal,
+  DEAL_PHASES,
   expireDueDeals,
   rejectDeal,
 } from './deals.mjs';
@@ -35,6 +36,8 @@ import { cleanName, round50, token, uid } from './util.mjs';
 
 export const PULSE_MS = 10000; // نبض السوق 8–12 ثانية
 export const SETTLE_MS = 6000; // إغلاق وتسوية 5–8 ثوانٍ
+// جلسة التفاوض بين الجولات — الكلام هو اللعبة. قابلة للضبط لتقصير جلسات التجربة.
+export const TALK_MS = Number(process.env.TALK_MS) || 60000;
 export const FINAL_MS = 30000; // التصفية الأخيرة
 export const STARTING_CASH = 10000;
 export const MAX_PLAYERS = 16;
@@ -230,8 +233,10 @@ export class Room {
     this.roundStats = { bids: 0, deals: 0, offers: 0, sells: 0 };
     this.auctions = [];
     this.activeEvents = [];
+    cancelAllPending(this); // عروض جلسة التفاوض لا تعبر إلى الجولة الجديدة
 
     for (const player of this.players.values()) {
+      player.ready = false;
       player.intelThisRound = 0;
       player.intel = player.intel.filter((card) => card.expiresRound >= this.round);
     }
@@ -305,6 +310,26 @@ export class Room {
     this.touch();
   }
 
+  /**
+   * جلسة التفاوض بين الجولات (دقيقة): لا مزادات ولا عداد ضاغط —
+   * وقت مخصص لرفع الرأس من الجوال والمساومة وجهًا لوجه.
+   * تنتهي مبكرًا إذا ضغط كل المتصلين «جاهز».
+   */
+  beginTalk() {
+    this.phase = 'talk';
+    this.phaseEndsAt = Date.now() + TALK_MS;
+    for (const player of this.players.values()) player.ready = false;
+    this.pushFeed('جلسة التفاوض — تكلموا وتساوموا');
+    this.broadcastToast({ kind: 'talk', text: 'جلسة التفاوض — تكلموا وتساوموا' });
+    this.touch();
+  }
+
+  /** عدد الجاهزين مقابل عدد المتصلين (لتخطي جلسة التفاوض مبكرًا) */
+  readyTally() {
+    const live = this.playerList().filter((p) => p.connected);
+    return { ready: live.filter((p) => p.ready).length, total: live.length };
+  }
+
   beginFinal() {
     this.phase = 'final';
     this.phaseEndsAt = Date.now() + FINAL_MS;
@@ -348,19 +373,69 @@ export class Room {
       }
     }
 
-    const top = (fn) => [...list].sort((a, b) => fn(b) - fn(a))[0];
-    const dealKing = top((p) => p.stats.deals);
-    const auctionKing = top((p) => p.stats.auctionsWon);
+    const num = (v) => Math.round(v).toLocaleString('en-US');
 
+    /**
+     * الميداليات تُوزَّع لا تُكدَّس: إذا كان المتصدر أخذ ميداليتين وخلفه مرشح
+     * يستحق فعلًا، تذهب الميدالية للثاني. كل لاعب يخرج ومعه شيء.
+     */
+    const given = new Map();
     const awards = [];
-    if (byWealth[0]) awards.push({ title: 'أغنى لاعب', name: byWealth[0].name, detail: byWealth[0].netWorth.toLocaleString('en-US') });
-    if (dealKing && dealKing.stats.deals > 0) awards.push({ title: 'ملك الصفقات', name: dealKing.name, detail: `${dealKing.stats.deals} صفقة` });
-    if (auctionKing && auctionKing.stats.auctionsWon > 0) awards.push({ title: 'صائد المزادات', name: auctionKing.name, detail: `${auctionKing.stats.auctionsWon} مزاد` });
+    const medal = (icon, title, metric, describe, { min = 1 } = {}) => {
+      const ranked = [...list]
+        .map((p) => ({ p, v: metric(p) }))
+        .filter((e) => Number.isFinite(e.v) && e.v >= min)
+        .sort((a, b) => b.v - a.v);
+      if (!ranked.length) return;
+      const leader = ranked[0];
+      const spread = ranked.find((e) => (given.get(e.p.id) || 0) < 2) || leader;
+      const winner = (given.get(leader.p.id) || 0) >= 2 ? spread : leader;
+      given.set(winner.p.id, (given.get(winner.p.id) || 0) + 1);
+      awards.push({ icon, title, name: winner.p.name, detail: describe(winner.v, winner.p) });
+    };
+
+    medal('💰', 'أغنى لاعب', (p) => p.netWorth, (v) => num(v), { min: -Infinity });
+    medal('🤝', 'ملك الصفقات', (p) => p.stats.deals, (v) => `${v} صفقة`);
+    medal('🔨', 'صائد المزادات', (p) => p.stats.auctionsWon, (v) => `${v} مزاد`);
+    medal('🎯', 'أضخم صفقة', (p) => p.stats.biggestDeal, (v) => num(v));
+    medal('🏛️', 'أكبر إمبراطورية', (p) => p.assets.length, (v) => `${v} أصل`);
+    medal('🗣️', 'المفاوض العنيد', (p) => p.stats.offersSent, (v) => `${v} عرضًا مُرسلًا`);
+    medal('⚡', 'التاجر السريع', (p) => p.stats.sells, (v) => `${v} بيعة فورية`);
+    medal('🔥', 'الأكثر نشاطًا', (p) => p.stats.bids, (v) => `${v} مزايدة`);
+    medal('🕵️', 'سيد المعلومات', (p) => p.intelLog.length, (v) => `${v} سر وصله`);
+    medal('🌾', 'صاحب الدخل الثابت', (p) => p.stats.income, (v) => `عوائد ${num(v)}`);
+    medal('💸', 'الأكثر إنفاقًا', (p) => p.stats.spent, (v) => num(v));
+    medal('🏦', 'صاحب الخزنة', (p) => p.cash, (v) => `سيولة ${num(v)}`, { min: 1 });
+
     if (bestInvestment.name && bestInvestment.gain > 0) {
-      awards.push({ title: 'أفضل استثمار', name: bestInvestment.name, detail: `${bestInvestment.asset} +${Math.round(bestInvestment.gain).toLocaleString('en-US')}` });
+      awards.push({
+        icon: '📈',
+        title: 'أفضل استثمار',
+        name: bestInvestment.name,
+        detail: `${bestInvestment.asset} +${num(bestInvestment.gain)}`,
+      });
     }
     if (worstInvestment.name && worstInvestment.gain < 0) {
-      awards.push({ title: 'أكبر خسارة', name: worstInvestment.name, detail: `${worstInvestment.asset} ${Math.round(worstInvestment.gain).toLocaleString('en-US')}` });
+      awards.push({
+        icon: '📉',
+        title: 'أوجع خسارة',
+        name: worstInvestment.name,
+        detail: `${worstInvestment.asset} ${num(worstInvestment.gain)}`,
+      });
+    }
+
+    // من خرج بلا ميدالية يأخذ لقبًا يليق به — لا أحد يخرج صفر اليدين
+    const CONSOLATION = [
+      { icon: '🪑', title: 'الصامت المخيف', detail: 'راقب أكثر مما تكلم' },
+      { icon: '🧊', title: 'أعصاب باردة', detail: 'لم يتورط في فقاعة' },
+      { icon: '🎭', title: 'الوجه الغامض', detail: 'لا أحد فهم خطته' },
+      { icon: '🧭', title: 'اللاعب النظيف', detail: 'لعب بلا مبالغة' },
+    ];
+    let spare = 0;
+    for (const player of byWealth) {
+      if (given.has(player.id)) continue;
+      const c = CONSOLATION[spare++ % CONSOLATION.length];
+      awards.push({ icon: c.icon, title: c.title, name: player.name, detail: c.detail });
     }
 
     // كشف بعض الأسرار (القسم 42)
@@ -410,6 +485,18 @@ export class Room {
       return;
     }
 
+    if (this.phase === 'talk' || this.phase === 'final') {
+      if (expireDueDeals(this, now)) this.touch();
+    }
+
+    if (this.phase === 'talk') {
+      const tally = this.readyTally();
+      if (tally.total > 0 && tally.ready >= tally.total) {
+        this.beginPulse();
+        return;
+      }
+    }
+
     if (this.phase === 'open') {
       if (resolveDueAuctions(this, now).length) this.touch();
       if (expireDueDeals(this, now)) this.touch();
@@ -443,8 +530,9 @@ export class Room {
     else if (this.phase === 'open') this.beginSettle();
     else if (this.phase === 'settle') {
       if (this.round >= this.totalRounds) this.beginFinal();
-      else this.beginPulse();
-    } else if (this.phase === 'final') this.finish();
+      else this.beginTalk();
+    } else if (this.phase === 'talk') this.beginPulse();
+    else if (this.phase === 'final') this.finish();
   }
 
   // ————————————————————— أفعال اللاعبين —————————————————————
@@ -678,6 +766,8 @@ export class Room {
         heat: this.heat,
         heatLabel: heatLabel(this.heat),
         minPlayers: MIN_PLAYERS,
+        canDeal: DEAL_PHASES.has(this.phase),
+        ready: this.phase === 'talk' ? this.readyTally() : null,
       },
       me: {
         id: player.id,

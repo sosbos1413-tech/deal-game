@@ -1,7 +1,13 @@
 // الصفقات لاعب ↔ لاعب (القسم 9) — سرية، بمهلة، مع حجز الأموال والأصول
 import { uid } from './util.mjs';
 
-export const DEAL_TTL_MS = 20000; // مهلة 20 ثانية
+/** المراحل التي يُسمح فيها بالصفقات لاعب ↔ لاعب */
+export const DEAL_PHASES = new Set(['open', 'talk', 'final']);
+
+export const DEAL_TTL_MS = 20000; // مهلة 20 ثانية أثناء ضغط السوق
+export const TALK_DEAL_TTL_MS = 45000; // في جلسة التفاوض المساومة تحتاج نفَسًا أطول
+
+export const dealTtl = (room) => (room.phase === 'talk' ? TALK_DEAL_TTL_MS : DEAL_TTL_MS);
 const MAX_PENDING_OUT = 3;
 
 function assetsOwnedBy(room, ids, playerId) {
@@ -21,7 +27,7 @@ function releaseDeal(room, deal) {
 }
 
 export function createDeal(room, from, payload) {
-  if (room.phase !== 'open' && room.phase !== 'final') return { error: 'السوق مغلق' };
+  if (!DEAL_PHASES.has(room.phase)) return { error: 'وقت الصفقات مغلق الآن' };
 
   const to = room.players.get(payload.toId);
   if (!to || to.id === from.id) return { error: 'اللاعب غير موجود' };
@@ -57,7 +63,7 @@ export function createDeal(room, from, payload) {
     receiveAssets,
     status: 'pending',
     createdAt: now,
-    expiresAt: Math.min(now + DEAL_TTL_MS, room.phaseEndsAt),
+    expiresAt: Math.min(now + dealTtl(room), room.phaseEndsAt),
     counterOfId: payload.counterOfId || null,
   };
 

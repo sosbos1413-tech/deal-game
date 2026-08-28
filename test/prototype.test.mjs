@@ -385,3 +385,93 @@ test('دورة كاملة: من الجولة الأولى حتى النتائج 
   assert.equal(room.results.standings.length, 4);
   assert.ok(room.results.standings[0].score >= room.results.standings[3].score, 'الترتيب صحيح');
 });
+
+// ————————————————————————————————————————————
+// جلسة التفاوض · السر الواحد · الميداليات
+// ————————————————————————————————————————————
+
+test('جلسة التفاوض: تأتي بين الجولات وتسمح بالصفقات دون مزادات', () => {
+  const { room, players } = makeRoom(3);
+  room.beginSettle();
+  room.phaseEndsAt = Date.now() - 1;
+  room.tick();
+
+  assert.equal(room.phase, 'talk', 'بعد التسوية تأتي جلسة التفاوض لا الجولة مباشرة');
+  assert.ok(room.phaseEndsAt - Date.now() > 50000, 'الجلسة قرابة دقيقة');
+  assert.equal(room.auctions.filter((a) => a.status === 'live').length, 0, 'لا مزادات أثناء النقاش');
+
+  // الصفقات مفتوحة، والبيع للسوق مغلق
+  const [a, b] = players;
+  const created = createDeal(room, a, { toId: b.id, giveCash: 500, receiveCash: 0, giveAssets: [], receiveAssets: [] });
+  assert.ok(created.ok, 'الصفقة مسموحة في جلسة التفاوض');
+  assert.ok(created.deal.expiresAt - Date.now() > 40000, 'مهلة أطول للمساومة');
+  assert.ok(room.sellToMarket(a, room.assets[0].id).error, 'البيع للسوق يبقى مغلقًا');
+});
+
+test('جلسة التفاوض: تنتهي مبكرًا حين يجهز كل المتصلين', () => {
+  const { room, players } = makeRoom(3);
+  room.beginTalk();
+  const roundBefore = room.round;
+
+  for (const player of players.slice(0, 2)) room.handleAction(player, 'ready');
+  room.tick();
+  assert.equal(room.phase, 'talk', 'لا تنتهي والبعض غير جاهز');
+
+  room.handleAction(players[2], 'ready');
+  room.tick();
+  assert.equal(room.phase, 'pulse', 'جاهزية الجميع تبدأ الجولة فورًا');
+  assert.equal(room.round, roundBefore + 1);
+  assert.ok(room.playerList().every((p) => !p.ready), 'الجاهزية تُصفَّر للجولة الجديدة');
+});
+
+test('جلسة التفاوض: عروضها لا تعبر إلى الجولة الجديدة', () => {
+  const { room, players } = makeRoom(3);
+  const [a, b] = players;
+  room.beginTalk();
+  createDeal(room, a, { toId: b.id, giveCash: 700, receiveCash: 0, giveAssets: [], receiveAssets: [] });
+  assert.equal(a.reserved, 700, 'المال محجوز أثناء العرض');
+
+  room.beginPulse();
+  assert.equal(room.dealList().filter((d) => d.status === 'pending').length, 0);
+  assert.equal(a.reserved, 0, 'الحجز أُفرج عنه مع بداية الجولة');
+});
+
+test('معلومات: سر واحد فقط في الجولة', () => {
+  const { room } = makeRoom(4);
+  assert.equal(room.scheduledIntel.length, 1, 'موعد توزيع واحد لا أكثر');
+
+  room.scheduledIntel[0].at = Date.now() - 1;
+  room.tick();
+  const holders = room.playerList().filter((p) => p.intel.length);
+  assert.ok(holders.length >= 1 && holders.length <= 2, 'السر يصل لواحد أو اثنين لا للجميع');
+  assert.ok(holders.every((p) => p.intel.length === 1), 'لا أحد يستلم سرين في جولة واحدة');
+
+  room.tick();
+  assert.equal(
+    room.playerList().reduce((t, p) => t + p.intel.length, 0),
+    holders.length,
+    'لا توزيع ثانٍ في نفس الجولة',
+  );
+});
+
+test('النتائج: ميداليات كثيرة ولا أحد يخرج بلا لقب', () => {
+  const room = new Room('AWRD');
+  const players = [1, 2, 3, 4, 5].map((i) => room.addPlayer(`لاعب${i}`).player);
+  room.start(players[0].id, { rounds: 4 });
+  room.beginOpen();
+
+  room.auctions.forEach((auction, i) => {
+    placeBid(room, players[i % players.length], auction.id, auction.startingBid);
+  });
+  room.beginSettle();
+  room.finish();
+
+  const { awards } = room.results;
+  assert.ok(awards.length >= 8, `عدد الميداليات ${awards.length} — المفروض أكثر من ثمانية`);
+  assert.ok(awards.every((a) => a.icon && a.title && a.name && a.detail), 'كل ميدالية لها أيقونة ولقب واسم وتفصيل');
+
+  const winners = new Set(awards.map((a) => a.name));
+  for (const player of players) {
+    assert.ok(winners.has(player.name), `${player.name} خرج بلا أي لقب`);
+  }
+});

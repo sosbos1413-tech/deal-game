@@ -86,6 +86,7 @@
       <div class="tb-money"><span>سيولة</span><b id="hud-cash">0</b></div>
       <div class="tb-money muted"><span>ثروة</span><b id="hud-networth">0</b></div>
     </div>
+    <button id="btn-sound" class="sound-btn" aria-label="الصوت">🔊</button>
   </header>
 
   <div class="strip">
@@ -114,10 +115,20 @@
   <div id="results-wrap" class="results-wrap"></div>
 </section>
 
+<!-- تنبيه بداية الجولة — يملأ الشاشة لحظة واحدة فيرفع الجميع رؤوسهم معًا -->
+<div id="round-call" class="round-call hidden" aria-live="polite">
+  <div class="rc-inner">
+    <div class="rc-kicker" id="rc-kicker">الجولة</div>
+    <div class="rc-num" id="rc-num">1</div>
+    <div class="rc-sub" id="rc-sub"></div>
+  </div>
+</div>
+
 <div id="link-lost" class="link-lost hidden">انقطع الاتصال… جارٍ إعادة المحاولة</div>
 <div id="toasts" class="toasts"></div>
 <div id="modal" class="modal hidden"><div class="modal-card" id="modal-card"></div></div>
 
+<script src="/sfx.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

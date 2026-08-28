@@ -20,6 +20,12 @@
   let linkTimer = null;
   let lastSignalAt = Date.now();
   let pendingRounds = 8;
+  let lastRoundSeen = 0;
+  let lastPhaseSeen = null;
+  let lastTickSecond = -1;
+
+  const sfx = (name) => window.SFX && window.SFX.play(name);
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const now = () => Date.now() + clockOffset;
   const fmt = (n) => Math.round(n || 0).toLocaleString('en-US');
@@ -89,6 +95,10 @@
     token = null;
     state = null;
     renderKeys = {};
+    prevCash = undefined;
+    prevWorth = undefined;
+    lastRoundSeen = 0;
+    lastPhaseSeen = null;
     setLinkState(true);
     showScreen('screen-home');
     $('#home-error').textContent = gotMessage
@@ -149,6 +159,25 @@
     income: 'good',
     sold: 'good',
     phase: 'info',
+    talk: 'info',
+    outbid: 'warn',
+    won: 'good',
+    lost: 'warn',
+  };
+
+  /** كل تنبيه له صوته — الأذن أسرع من العين حين يكون الجوال في الجيب */
+  const TOAST_SFX = {
+    intel: 'intel',
+    deal: 'deal',
+    dealOk: 'dealOk',
+    dealNo: 'dealNo',
+    nudge: 'nudge',
+    event: 'event',
+    income: 'coin',
+    sold: 'coin',
+    outbid: 'outbid',
+    won: 'won',
+    lost: 'lost',
   };
 
   // ————————————————————— استقبال الحالة —————————————————————
@@ -158,7 +187,10 @@
     const prevPhase = state?.room?.phase;
     state = next;
 
-    for (const t of next.toasts || []) toast(t.text, TOAST_KIND[t.kind] || 'info');
+    for (const t of next.toasts || []) {
+      toast(t.text, TOAST_KIND[t.kind] || 'info');
+      if (TOAST_SFX[t.kind]) sfx(TOAST_SFX[t.kind]);
+    }
 
     if (next.room.phase === 'lobby') {
       showScreen('screen-lobby');
@@ -171,6 +203,8 @@
       return;
     }
 
+    announcePhase(prevPhase);
+
     showScreen('screen-game');
     if (prevPhase !== next.room.phase) renderKeys = {};
     renderHud();
@@ -179,6 +213,51 @@
     renderTab();
     renderBadges();
   }
+
+  /**
+   * تنبيه بداية الجولة + صوت كل مرحلة.
+   * الشاشة تُملأ لحظة واحدة عند بداية الجولة حتى يرفع الجميع رؤوسهم في نفس الثانية.
+   */
+  const PHASE_SFX = { pulse: null, open: 'open', settle: 'settle', talk: 'talk', final: 'event' };
+  const PHASE_SUB = {
+    pulse: 'استعدوا — السوق على وشك الفتح',
+    open: 'السوق مفتوح',
+    settle: 'إغلاق وتسوية',
+    talk: 'تكلموا وتساوموا',
+    final: 'آخر فرصة قبل الحساب',
+  };
+
+  function announcePhase(prevPhase) {
+    const { room } = state;
+    const newRound = room.round !== lastRoundSeen && room.phase === 'pulse';
+    if (newRound) {
+      lastRoundSeen = room.round;
+      showRoundCall(`الجولة ${room.round} من ${room.totalRounds}`, String(room.round), PHASE_SUB.pulse);
+      sfx('round');
+    } else if (room.phase !== lastPhaseSeen && prevPhase) {
+      if (room.phase === 'talk') showRoundCall('جلسة التفاوض', '💬', 'دقيقة للكلام والمساومة');
+      else if (room.phase === 'final') showRoundCall('التصفية الأخيرة', '⏳', PHASE_SUB.final);
+      const sound = PHASE_SFX[room.phase];
+      if (sound) sfx(sound);
+    }
+    lastPhaseSeen = room.phase;
+  }
+
+  let roundCallTimer = null;
+  function showRoundCall(kicker, big, sub) {
+    const el = $('#round-call');
+    $('#rc-kicker').textContent = kicker;
+    $('#rc-num').textContent = big;
+    $('#rc-sub').textContent = sub || '';
+    el.classList.remove('hidden');
+    el.classList.remove('out');
+    clearTimeout(roundCallTimer);
+    roundCallTimer = setTimeout(() => {
+      el.classList.add('out');
+      roundCallTimer = setTimeout(() => el.classList.add('hidden'), 340);
+    }, reduceMotion ? 700 : 1450);
+  }
+
 
   // ————————————————————— اللوبي —————————————————————
 
@@ -213,18 +292,34 @@
     pulse: 'نبض السوق',
     open: 'السوق مفتوح — تصرّف',
     settle: 'إغلاق السوق والتسوية',
+    talk: 'جلسة التفاوض',
     final: 'التصفية الأخيرة',
   };
+
+  /** وميض أخضر/أحمر عند تغيّر رقم — يُلاحظ بطرف العين دون قراءة */
+  function setNumber(el, value, prev) {
+    el.textContent = fmt(value);
+    if (prev === undefined || prev === value || reduceMotion) return;
+    el.classList.remove('flash-up', 'flash-down');
+    void el.offsetWidth; // إعادة تشغيل الحركة
+    el.classList.add(value > prev ? 'flash-up' : 'flash-down');
+  }
+
+  let prevCash = undefined;
+  let prevWorth = undefined;
 
   function renderHud() {
     const { room, me } = state;
     $('#hud-round').textContent = room.round;
     $('#hud-total').textContent = `/${room.totalRounds}`;
     $('#hud-phase').textContent = PHASE_LABEL[room.phase] || '';
-    $('#hud-cash').textContent = fmt(me.available);
-    $('#hud-networth').textContent = fmt(me.netWorth);
+    setNumber($('#hud-cash'), me.available, prevCash);
+    setNumber($('#hud-networth'), me.netWorth, prevWorth);
+    prevCash = me.available;
+    prevWorth = me.netWorth;
     $('#heat-fill').style.width = `${room.heat}%`;
     $('#heat-label').textContent = room.heatLabel;
+    $('.heat').classList.toggle('hot', room.heat >= 70);
   }
 
   function renderSectors() {
@@ -315,6 +410,37 @@
         </div>`);
     }
 
+    if (room.phase === 'talk') {
+      const tally = room.ready || { ready: 0, total: 0 };
+      const others = state.players.filter((p) => !p.isMe);
+      const rows = others
+        .map(
+          (p) => `<div class="pick-row">
+            <div class="grow">
+              <div><b>${esc(p.name)}</b> ${p.ready ? '<span class="ok-chip">جاهز</span>' : ''}</div>
+              <div class="sub">${p.assetCount} أصل · ثروة تقريبية ${fmt(p.wealth)}</div>
+            </div>
+            <button class="btn small primary" data-deal="${p.id}">صفقة</button>
+          </div>`,
+        )
+        .join('');
+      return paint(`talk${room.round}:${tally.ready}:${state.me.ready}:${others.map((p) => p.ready).join(',')}`, `
+        <div class="card talk-card">
+          <div class="name">💬 جلسة التفاوض</div>
+          <p class="talk-copy">ارفع رأسك من الجوال. هذه الدقيقة للكلام: اسأل، ساوم، اكذب،
+            أو بِع سرًا. المزادات متوقفة — الصفقات وحدها مفتوحة.</p>
+          <div class="talk-ready">
+            <span>جاهزون <b>${tally.ready}/${tally.total}</b></span>
+            <span class="sub">إذا جهز الجميع تبدأ الجولة فورًا</span>
+          </div>
+          <button class="btn ${state.me.ready ? '' : 'primary'} big" data-ready>
+            ${state.me.ready ? 'أنا جاهز ✓ — اضغط للتراجع' : 'أنا جاهز للجولة القادمة'}
+          </button>
+        </div>
+        <div class="list-title">اعرض صفقة على</div>
+        <div class="pick-list">${rows || '<div class="empty">لا يوجد لاعبون</div>'}</div>`);
+    }
+
     if (room.phase === 'final') {
       return paint('final', `
         <div class="card highlight">
@@ -366,67 +492,128 @@
     paint(key, html);
   }
 
+  // ————————————————————— الصفقات —————————————————————
+
+  /** تقدير قيمة جانب من الصفقة بالنطاقات المعروضة (لا نعرف القيمة الحقيقية أبدًا) */
+  function sideValue(cash, assetIds) {
+    let low = cash || 0;
+    let high = cash || 0;
+    let unknown = 0;
+    for (const id of assetIds || []) {
+      const mine = state.me.assets.find((a) => a.id === id);
+      if (mine) {
+        low += mine.low;
+        high += mine.high;
+      } else {
+        unknown += 1;
+      }
+    }
+    return { low, high, unknown };
+  }
+
+  function sideBlock(label, cls, cash, assetNames, assetIds, hint) {
+    const est = sideValue(cash, assetIds);
+    const chips = (assetNames || [])
+      .map((n) => `<span class="asset-chip">${esc(n)}</span>`)
+      .join('');
+    const money = cash ? `<span class="money-chip">${fmt(cash)}</span>` : '';
+    const body = money || chips ? `${money}${chips}` : '<span class="nothing">لا شيء</span>';
+    const hasAssets = (assetIds || []).length > 0;
+    const estText = est.unknown
+      ? `${est.unknown} أصل عند الطرف الآخر — قيمته مجهولة لك`
+      : hasAssets
+        ? `القيمة التقريبية للمجموع ${fmt(est.low)}–${fmt(est.high)}`
+        : '';
+    return `<div class="deal-side ${cls}">
+      <div class="ds-head"><span class="lbl">${label}</span>${hint ? `<span class="ds-hint">${hint}</span>` : ''}</div>
+      <div class="ds-body">${body}</div>
+      ${estText ? `<div class="ds-est">${estText}</div>` : ''}
+    </div>`;
+  }
+
   function renderDeal() {
-    const { deals, players, room } = state;
+    const { deals, players, room, me } = state;
     const others = players.filter((p) => !p.isMe);
+    const canDeal = room.canDeal;
 
     const incoming = deals.incoming
-      .map(
-        (d) => `<div class="card deal-card">
-          <div class="row"><div class="name">عرض من ${esc(d.fromName)}</div></div>
-          <div class="deal-side"><span class="lbl">تأخذ</span>${describeSide(d.giveCash, d.giveAssets)}</div>
-          <div class="deal-side"><span class="lbl">تعطي</span>${describeSide(d.receiveCash, d.receiveAssets)}</div>
+      .map((d) => {
+        const afford = d.receiveCash <= me.available;
+        return `<div class="card deal-card ${afford ? '' : 'cant'}">
+          <div class="row">
+            <div class="name">عرض من ${esc(d.fromName)}</div>
+            <span class="deal-clock" data-end="${d.expiresAt}">--</span>
+          </div>
+          ${sideBlock('تأخذ', 'take', d.giveCash, d.giveAssets, d.giveAssetIds)}
+          <div class="swap-mark">↕</div>
+          ${sideBlock('تعطي', 'give', d.receiveCash, d.receiveAssets, d.receiveAssetIds)}
+          ${
+            afford
+              ? ''
+              : `<div class="warn-line">سيولتك المتاحة ${fmt(me.available)} — لا تكفي ${fmt(d.receiveCash)}</div>`
+          }
           <div class="deal-actions">
-            <button class="btn accept" data-accept="${d.id}">قبول</button>
-            <button class="btn" data-counter="${d.id}">مضاد</button>
+            <button class="btn accept" data-accept="${d.id}" ${afford ? '' : 'disabled'}>قبول</button>
+            <button class="btn" data-counter="${d.id}">عرض مضاد</button>
             <button class="btn reject" data-reject="${d.id}">رفض</button>
           </div>
-          <div class="deal-expiry" data-end="${d.expiresAt}">--</div>
-        </div>`,
-      )
+        </div>`;
+      })
       .join('');
 
     const outgoing = deals.outgoing
       .map(
-        (d) => `<div class="card">
-          <div class="row"><div class="name">عرضك إلى ${esc(d.toName)}</div>
-          <span class="deal-expiry" data-end="${d.expiresAt}">--</span></div>
-          <div class="deal-side"><span class="lbl">تعطي</span>${describeSide(d.giveCash, d.giveAssets)}</div>
-          <div class="deal-side"><span class="lbl">تأخذ</span>${describeSide(d.receiveCash, d.receiveAssets)}</div>
-          <div class="deal-actions"><button class="btn reject" data-reject="${d.id}">إلغاء</button></div>
+        (d) => `<div class="card out-card">
+          <div class="row">
+            <div class="name">عرضك إلى ${esc(d.toName)}</div>
+            <span class="deal-clock" data-end="${d.expiresAt}">--</span>
+          </div>
+          ${sideBlock('تعطي', 'give', d.giveCash, d.giveAssets, d.giveAssetIds, 'محجوز')}
+          <div class="swap-mark">↕</div>
+          ${sideBlock('تأخذ', 'take', d.receiveCash, d.receiveAssets, d.receiveAssetIds)}
+          <div class="deal-actions"><button class="btn reject" data-reject="${d.id}">سحب العرض</button></div>
         </div>`,
       )
       .join('');
 
-    const canDeal = room.phase === 'open' || room.phase === 'final';
     const list = others
       .map(
         (p) => `<div class="pick-row">
           <div class="grow">
             <div><b>${esc(p.name)}</b>${p.connected ? '' : ' <span class="sub">(منقطع)</span>'}</div>
-            <div class="sub">${p.assetCount} أصل · المركز ${p.rank}</div>
+            <div class="sub">${p.assetCount} أصل · المركز ${p.rank} · ثروة ≈ ${fmt(p.wealth)}</div>
+            ${
+              p.assets && p.assets.length
+                ? `<div class="mini-assets">${p.assets.map((a) => `<span class="asset-chip tiny">${esc(a.name)}</span>`).join('')}</div>`
+                : ''
+            }
           </div>
-          <button class="btn small" data-nudge="${p.id}">انتباه</button>
-          <button class="btn small primary" data-deal="${p.id}" ${canDeal ? '' : 'disabled'}>صفقة</button>
+          <div class="pick-actions">
+            <button class="btn small" data-nudge="${p.id}">انتباه</button>
+            <button class="btn small primary" data-deal="${p.id}" ${canDeal ? '' : 'disabled'}>صفقة</button>
+          </div>
         </div>`,
       )
       .join('');
 
-    const key = `deal:${deals.incoming.map((d) => d.id).join(',')}:${deals.outgoing.map((d) => d.id).join(',')}:${canDeal}:${others.map((p) => p.assetCount).join(',')}`;
+    const key = [
+      'deal',
+      deals.incoming.map((d) => d.id).join(','),
+      deals.outgoing.map((d) => d.id).join(','),
+      canDeal,
+      me.available,
+      others.map((p) => `${p.rank}:${p.assets ? p.assets.map((a) => a.id).join('.') : ''}`).join('|'),
+    ].join('~');
+
     paint(
       key,
-      `${incoming ? `<div class="list-title">عروض واردة</div>${incoming}` : ''}
-       ${outgoing ? `<div class="list-title">عروضك</div>${outgoing}` : ''}
-       <div class="list-title">اللاعبون</div>
+      `${canDeal ? '' : '<div class="notice">الصفقات مغلقة الآن — تُفتح مع السوق وفي جلسة التفاوض</div>'}
+       ${incoming ? `<div class="list-title">عروض واردة (${deals.incoming.length}) — عليك الرد قبل انتهاء المهلة</div>${incoming}` : ''}
+       ${outgoing ? `<div class="list-title">عروضك المُرسلة (${deals.outgoing.length}) — ما تعطيه محجوز حتى الرد</div>${outgoing}` : ''}
+       ${!incoming && !outgoing ? '<div class="notice soft">اختر لاعبًا وابدأ المساومة. «انتباه» ينبّهه على جواله، و«صفقة» يفتح العرض.</div>' : ''}
+       <div class="list-title">اللاعبون وما يملكون</div>
        <div class="pick-list">${list || '<div class="empty">لا يوجد لاعبون</div>'}</div>`,
     );
-  }
-
-  function describeSide(cash, assets) {
-    const parts = [];
-    if (cash) parts.push(`<b>${fmt(cash)}</b>`);
-    if (assets.length) parts.push(assets.map(esc).join(' + '));
-    return parts.join(' + ') || 'لا شيء';
   }
 
   function renderAssets() {
@@ -527,6 +714,11 @@
     const me = state.me;
     const mine = me.assets.filter((a) => !a.locked);
     const theirs = target.assets || [];
+    const locked = me.assets.filter((a) => a.locked);
+
+    const giveEst = sideValue(draft.giveCash, [...draft.giveAssets]);
+    const takeCount = draft.receiveAssets.size;
+    const over = draft.giveCash > me.available;
 
     $('#modal-card').innerHTML = `
       <div class="modal-head">
@@ -534,34 +726,63 @@
         <button class="x" data-close>×</button>
       </div>
 
-      <div class="list-title">تعطي</div>
+      <div class="builder-bar">
+        <div class="bb-col give">
+          <div class="bb-k">أنت تعطي</div>
+          <div class="bb-v">${draft.giveCash ? fmt(draft.giveCash) : '0'} <span>+ ${draft.giveAssets.size} أصل</span></div>
+          <div class="bb-est">${draft.giveAssets.size ? `≈ ${fmt(giveEst.low)}–${fmt(giveEst.high)}` : ''}</div>
+        </div>
+        <div class="bb-swap">↔</div>
+        <div class="bb-col take">
+          <div class="bb-k">أنت تأخذ</div>
+          <div class="bb-v">${draft.receiveCash ? fmt(draft.receiveCash) : '0'} <span>+ ${takeCount} أصل</span></div>
+          <div class="bb-est">${takeCount ? 'قيمة أصوله مجهولة لك' : ''}</div>
+        </div>
+      </div>
+      ${over ? `<div class="warn-line">تطلب دفع ${fmt(draft.giveCash)} وسيولتك المتاحة ${fmt(me.available)}</div>` : ''}
+
+      <div class="list-title">💸 تدفع نقدًا</div>
       <input class="amount-input" id="give-cash" inputmode="numeric" value="${draft.giveCash || ''}" placeholder="0" />
       <div class="quick-amounts">
-        ${[500, 1000, 2000].map((v) => `<button data-quick="give" data-v="${v}">+${fmt(v)}</button>`).join('')}
+        ${[500, 1000, 2000, 5000].map((v) => `<button data-quick="give" data-v="${v}">+${fmt(v)}</button>`).join('')}
         <button data-quick="give" data-v="0">صفر</button>
       </div>
-      <div class="pick-list" style="margin-top:8px">
-        ${mine.length ? mine.map((a) => pickRow(a, draft.giveAssets.has(a.id), 'give')).join('') : '<div class="sub" style="color:var(--muted);font-size:12px">لا تملك أصولًا</div>'}
-      </div>
+      <div class="builder-hint">متاح لك الآن ${fmt(me.available)}${me.reserved ? ` · ${fmt(me.reserved)} محجوز في مزادات` : ''}</div>
 
-      <div class="list-title">تأخذ</div>
+      <div class="list-title">📦 تعطيه من أصولك</div>
+      <div class="pick-list">
+        ${mine.length ? mine.map((a) => pickRow(a, draft.giveAssets.has(a.id), 'give', true)).join('') : '<div class="builder-hint">لا تملك أصولًا متاحة</div>'}
+      </div>
+      ${locked.length ? `<div class="builder-hint">${locked.length} أصل مرتبط بعرض آخر ولا يمكن استخدامه الآن</div>` : ''}
+
+      <div class="list-title">💰 تطلب منه نقدًا</div>
       <input class="amount-input" id="take-cash" inputmode="numeric" value="${draft.receiveCash || ''}" placeholder="0" />
       <div class="quick-amounts">
-        ${[500, 1000, 2000].map((v) => `<button data-quick="take" data-v="${v}">+${fmt(v)}</button>`).join('')}
+        ${[500, 1000, 2000, 5000].map((v) => `<button data-quick="take" data-v="${v}">+${fmt(v)}</button>`).join('')}
         <button data-quick="take" data-v="0">صفر</button>
       </div>
-      <div class="pick-list" style="margin-top:8px">
-        ${theirs.length ? theirs.map((a) => pickRow(a, draft.receiveAssets.has(a.id), 'take')).join('') : '<div class="sub" style="color:var(--muted);font-size:12px">لا يملك أصولًا</div>'}
+      <div class="builder-hint">لا أحد يعرف سيولته الحقيقية — قد يرفض لأنه لا يملكها.</div>
+
+      <div class="list-title">🎯 تطلب من أصوله</div>
+      <div class="pick-list">
+        ${theirs.length ? theirs.map((a) => pickRow(a, draft.receiveAssets.has(a.id), 'take', false)).join('') : '<div class="builder-hint">لا يملك أصولًا</div>'}
       </div>
 
       <div style="margin-top:16px"><button class="btn primary big" data-send>إرسال العرض</button></div>
-      <div class="deal-expiry">المهلة 20 ثانية بعد الإرسال · سيولتك المتاحة ${fmt(me.available)}</div>`;
+      <div class="deal-expiry">${
+        state.room.phase === 'talk'
+          ? 'مهلة الرد 45 ثانية — أنتم في جلسة التفاوض'
+          : 'مهلة الرد 20 ثانية — السوق يجري'
+      } · العرض سري بينكما</div>`;
   }
 
-  function pickRow(asset, selected, side) {
+  function pickRow(asset, selected, side, owned) {
+    const meta = owned
+      ? `${esc(asset.sectorName)} · ≈ ${fmt(asset.low)}–${fmt(asset.high)}`
+      : `${esc(asset.sectorName)} · قيمته مجهولة لك`;
     return `<div class="pick-row ${selected ? 'sel' : ''}" data-pick="${side}" data-id="${asset.id}">
-      <div class="grow"><b>${esc(asset.name)}</b><div class="sub">${esc(asset.sectorName)}</div></div>
-      <span>${selected ? '✓' : '+'}</span>
+      <div class="grow"><b>${esc(asset.name)}</b><div class="sub">${meta}</div></div>
+      <span class="pick-mark">${selected ? '✓' : '+'}</span>
     </div>`;
   }
 
@@ -612,8 +833,10 @@
     if (renderKeys.results) return;
     renderKeys.results = true;
 
+    sfx('fanfare');
     const wrap = $('#results-wrap');
-    wrap.innerHTML = '<div class="list-title">الجوائز</div><div id="awards"></div>';
+    wrap.innerHTML = `<div class="list-title">🏅 الميداليات (${r.awards.length})</div><div id="awards"></div>`;
+    const step = reduceMotion ? 120 : 620;
 
     let i = 0;
     const showNext = () => {
@@ -621,10 +844,16 @@
         const a = r.awards[i++];
         const el = document.createElement('div');
         el.className = 'award';
-        el.innerHTML = `<div class="at">${esc(a.title)}</div><div class="an">${esc(a.name)}</div><div class="ad">${esc(a.detail)}</div>`;
+        el.innerHTML = `<div class="a-icon">${esc(a.icon || '🏅')}</div>
+          <div class="a-body">
+            <div class="at">${esc(a.title)}</div>
+            <div class="an">${esc(a.name)}</div>
+            <div class="ad">${esc(a.detail)}</div>
+          </div>`;
         $('#awards').appendChild(el);
+        sfx('award');
         wrap.scrollTop = wrap.scrollHeight;
-        setTimeout(showNext, 900);
+        setTimeout(showNext, step);
         return;
       }
       revealSecrets();
@@ -643,11 +872,13 @@
             )
             .join('');
         wrap.appendChild(box);
+        sfx('intel');
       }
-      setTimeout(revealKing, 900);
+      setTimeout(revealKing, reduceMotion ? 200 : 900);
     };
 
     const revealKing = () => {
+      sfx('won');
       const king = document.createElement('div');
       king.className = 'king';
       king.innerHTML = `<div class="crown">👑</div><div class="at">ملك السوق</div>
@@ -660,8 +891,8 @@
         '<div class="list-title">الترتيب النهائي</div>' +
         r.standings
           .map(
-            (s, idx) => `<div class="rank-row ${s.id === state.me.id ? 'me' : ''}">
-              <div class="rank-num">${idx + 1}</div>
+            (s, idx) => `<div class="rank-row ${s.id === state.me.id ? 'me' : ''} ${idx < 3 ? 'podium' : ''}">
+              <div class="rank-num">${['🥇', '🥈', '🥉'][idx] || idx + 1}</div>
               <div class="grow"><b>${esc(s.name)}</b>
                 <div class="sub" style="font-size:11px;color:var(--muted)">${s.deals} صفقة · ${s.auctionsWon} مزاد · ${s.assets} أصل</div></div>
               <div class="w">${fmt(s.score)}</div>
@@ -684,7 +915,16 @@
       const left = state.room.phaseEndsAt - t;
       const el = $('#hud-timer');
       el.textContent = clock(left);
-      el.classList.toggle('urgent', state.room.phase === 'open' && left <= 10000);
+      const closing = state.room.phase === 'open' && left <= 10000;
+      el.classList.toggle('urgent', closing);
+
+      // نقرة كل ثانية في آخر خمس ثوانٍ — الضغط يجب أن يُسمع لا أن يُقرأ فقط
+      const sec = Math.ceil(left / 1000);
+      if (closing && sec <= 5 && sec >= 1 && sec !== lastTickSecond) {
+        lastTickSecond = sec;
+        sfx('tick');
+      }
+      if (!closing) lastTickSecond = -1;
     }
     for (const el of $$('[data-end]')) {
       const left = Number(el.dataset.end) - t;
@@ -727,11 +967,15 @@
   }
 
   document.addEventListener('click', (ev) => {
-    const el = ev.target.closest('[data-bid],[data-sell],[data-deal],[data-nudge],[data-accept],[data-reject],[data-counter],[data-pin],[data-share],[data-close],[data-send],[data-pick],[data-quick],[data-share-to],[data-again]');
+    const el = ev.target.closest('[data-bid],[data-sell],[data-deal],[data-nudge],[data-accept],[data-reject],[data-counter],[data-pin],[data-share],[data-close],[data-send],[data-pick],[data-quick],[data-share-to],[data-again],[data-ready]');
     if (!el) return;
     const d = el.dataset;
 
-    if (d.bid) return void act('bid', { auctionId: d.bid, amount: Number(d.amount) });
+    if (d.ready !== undefined) return void act('ready');
+    if (d.bid) {
+      sfx('bid');
+      return void act('bid', { auctionId: d.bid, amount: Number(d.amount) });
+    }
     if (d.sell) return void act('sellNow', { assetId: d.sell });
     if (d.nudge) return void act('nudge', { toId: d.nudge });
     if (d.accept) return void act('dealAccept', { dealId: d.accept });
@@ -786,6 +1030,18 @@
       location.reload();
     }
   });
+
+  const soundBtn = $('#btn-sound');
+  const paintSoundBtn = () => {
+    const off = window.SFX && window.SFX.isMuted();
+    soundBtn.textContent = off ? '🔇' : '🔊';
+    soundBtn.classList.toggle('off', !!off);
+  };
+  soundBtn.addEventListener('click', () => {
+    if (window.SFX) window.SFX.toggle();
+    paintSoundBtn();
+  });
+  paintSoundBtn();
 
   $('#btn-create').addEventListener('click', createRoom);
   $('#btn-join').addEventListener('click', joinRoom);

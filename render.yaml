@@ -1,0 +1,14 @@
+# نشر «صفقة» على Render — خطة Free
+# New + → Blueprint → اختر هذا المستودع → Apply
+services:
+  - type: web
+    name: safqa
+    runtime: node
+    plan: free
+    region: frankfurt        # الأقرب للخليج — زمن الاستجابة مهم لمزادات Anti-Sniping
+    buildCommand: npm install
+    startCommand: node server/index.mjs
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "22"

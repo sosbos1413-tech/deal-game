@@ -17,6 +17,8 @@
   let draft = null;
   let lastEventId = null;
   let renderKeys = {};
+  let linkTimer = null;
+  let lastSignalAt = Date.now();
   let pendingRounds = 8;
 
   const now = () => Date.now() + clockOffset;
@@ -59,26 +61,65 @@
     gotMessage = false;
     source = new EventSource(`/api/stream?token=${encodeURIComponent(token)}`);
 
+    source.onopen = () => setLinkState(true);
+
     source.onmessage = (ev) => {
-      gotMessage = true;
+      setLinkState(true);
       try {
-        onState(JSON.parse(ev.data));
+        const msg = JSON.parse(ev.data);
+        if (msg.type === 'ping') return; // نبضة حياة فقط
+        gotMessage = true;
+        onState(msg);
       } catch (err) {
         console.error('bad state', err);
       }
     };
 
     source.onerror = () => {
-      if (!gotMessage) {
-        // جلسة غير صالحة — نعود للبداية
-        source.close();
-        localStorage.removeItem(STORE_TOKEN);
-        token = null;
-        showScreen('screen-home');
-        $('#home-error').textContent = 'انتهت الجلسة السابقة';
-      }
+      // رد غير 200 (مثل 401 بعد إعادة تشغيل السيرفر) يُغلق الاتصال ولا يعيد المحاولة
+      if (source.readyState === EventSource.CLOSED) return dropSession();
+      // CONNECTING = انقطاع مؤقت، المتصفح يعيد المحاولة تلقائيًا
+      setLinkState(false);
     };
   }
+
+  function dropSession() {
+    if (source) source.close();
+    localStorage.removeItem(STORE_TOKEN);
+    token = null;
+    state = null;
+    renderKeys = {};
+    setLinkState(true);
+    showScreen('screen-home');
+    $('#home-error').textContent = gotMessage
+      ? 'انتهت جلسة الغرفة — أنشئ غرفة جديدة'
+      : 'انتهت الجلسة السابقة';
+    gotMessage = false;
+  }
+
+  /** مؤشر «إعادة الاتصال…» — يظهر فقط إذا استمر الانقطاع أكثر من ثانيتين */
+  function setLinkState(online) {
+    const banner = $('#link-lost');
+    if (online) {
+      lastSignalAt = Date.now();
+      clearTimeout(linkTimer);
+      linkTimer = null;
+      banner.classList.add('hidden');
+      return;
+    }
+    if (linkTimer) return;
+    linkTimer = setTimeout(() => banner.classList.remove('hidden'), 2000);
+  }
+
+  /**
+   * حارس الصمت: الجوال قد يفقد الشبكة دون أن يُطلق المتصفح أي خطأ، فتبقى الشاشة
+   * تعرض عدادًا يتحرك بينما اللاعب مقطوع فعليًا. السيرفر ينبض كل 3 ثوانٍ،
+   * فانقطاع النبض يعني أن الوصلة ماتت.
+   */
+  setInterval(() => {
+    if (!token || !source) return;
+    if (Date.now() - lastSignalAt > 7000) $('#link-lost').classList.remove('hidden');
+  }, 1000);
 
   // ————————————————————— الشاشات —————————————————————
 

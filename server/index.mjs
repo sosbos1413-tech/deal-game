@@ -12,6 +12,7 @@ import { makeRoomCode } from './util.mjs';
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC_DIR = fileURLToPath(new URL('../public/', import.meta.url));
 const TICK_MS = 200;
+const PING_MS = 3000; // نبضة حياة للعميل
 const ROOM_TTL_MS = 15 * 60 * 1000;
 
 /** @type {Map<string, Room>} */
@@ -111,16 +112,7 @@ function handleStream(req, res, url) {
   room.touch();
   pushTo(client, room);
 
-  const heartbeat = setInterval(() => {
-    try {
-      res.write(': ping\n\n');
-    } catch {
-      clearInterval(heartbeat);
-    }
-  }, 20000);
-
   const cleanup = () => {
-    clearInterval(heartbeat);
     streamsFor(room.code).delete(client);
     // حالة اللاعب تبقى محفوظة — لا تُسرق أمواله بسبب الانقطاع (القسم 48)
     const stillOpen = [...streamsFor(room.code)].some((c) => c.playerId === player.id);
@@ -212,6 +204,10 @@ async function serveStatic(req, res, url) {
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   try {
+    if (url.pathname === '/healthz') {
+      res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+      return res.end('ok');
+    }
     if (url.pathname === '/api/stream') return handleStream(req, res, url);
     if (url.pathname.startsWith('/api/')) return await handleApi(req, res, url);
     return await serveStatic(req, res, url);
@@ -223,6 +219,8 @@ const server = createServer(async (req, res) => {
 
 // ————————————————————— حلقة اللعبة —————————————————————
 
+let sincePing = 0;
+
 setInterval(() => {
   const now = Date.now();
   for (const room of rooms.values()) {
@@ -230,6 +228,23 @@ setInterval(() => {
     if (room.dirty) {
       room.dirty = false;
       broadcast(room);
+    }
+  }
+
+  // نبضة دورية: تبقي الاتصال حيًا عبر الوسطاء، وتعطي العميل إشارة يقيس بها
+  // أن الوصلة ما زالت حية — السوق الهادئ قد لا يرسل أي تحديث لثوانٍ طويلة
+  sincePing += TICK_MS;
+  if (sincePing >= PING_MS) {
+    sincePing = 0;
+    const payload = `data: {"type":"ping","t":${now}}\n\n`;
+    for (const clients of streams.values()) {
+      for (const client of clients) {
+        try {
+          client.res.write(payload);
+        } catch {
+          /* يُنظَّف عند close */
+        }
+      }
     }
   }
 }, TICK_MS);

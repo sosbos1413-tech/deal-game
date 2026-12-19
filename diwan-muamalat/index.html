@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!--CSP-->
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#5e1a2b" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="الديوان" />
+    <title>ديوان المعاملات</title>
+    <style>
+      /* خط المهند من ملفات محلية: ضع AL-Mohanad.ttf و AL-Mohanad-Bold.ttf في مجلد fonts */
+      @font-face { font-family: 'AL-Mohanad'; src: local('AL-Mohanad'), url('./fonts/AL-Mohanad.ttf') format('truetype'); font-weight: 400; font-display: swap; }
+      @font-face { font-family: 'AL-Mohanad'; src: local('AL-Mohanad Bold'), local('AL-Mohanad-Bold'), url('./fonts/AL-Mohanad-Bold.ttf') format('truetype'); font-weight: 700; font-display: swap; }
+      html { background: #5e1a2b; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
